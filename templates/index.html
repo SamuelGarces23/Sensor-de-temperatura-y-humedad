@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STYH - Monitoreo Clima Raspberry Pi</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); }
+    .container { max-width: 1000px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; background: var(--card); border: 1px solid var(--border); color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .label { font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    .value { font-size: 2rem; font-weight: 700; color: var(--accent); }
+    .led-pill { display: inline-block; padding: 6px 14px; border-radius: 999px; font-weight: 600; font-size: 0.95rem; }
+    .led-on { background: rgba(34, 197, 94, 0.2); color: var(--ok); border: 1px solid var(--ok); }
+    .led-off { background: rgba(148, 163, 184, 0.15); color: var(--muted); border: 1px solid var(--border); }
+    .controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 24px; }
+    input[type="number"], select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 0.95rem; }
+    button { background: var(--accent); color: #0f172a; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 600; cursor: pointer; }
+    button:hover { opacity: 0.9; }
+    table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
+    th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+    th { background: rgba(15, 23, 42, 0.6); color: var(--muted); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Monitoreo Ambiental GrovePi+ (STYH)</h1>
+      <span id="modo-badge" class="badge">Conectando...</span>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div class="label">Temperatura Actual (D4)</div>
+        <div id="temp-actual" class="value">-- °C</div>
+      </div>
+      <div class="card">
+        <div class="label">Humedad Relativa (D4)</div>
+        <div id="hum-actual" class="value">-- %</div>
+      </div>
+      <div class="card">
+        <div class="label">Actuador LED (D3)</div>
+        <div id="led-estado" class="led-pill led-off">APAGADO</div>
+        <div id="umbral-info" class="label" style="margin-top: 10px;">Umbral: -- °C</div>
+      </div>
+      <div class="card">
+        <div class="label">Estadísticas (SQLite)</div>
+        <div id="stats-resumen" style="font-size: 0.92rem; line-height: 1.5; color: var(--text);">
+          Cargando...
+        </div>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <label for="input-umbral">Umbral Alerta (°C):</label>
+      <input id="input-umbral" type="number" step="0.5" min="-40" max="80" value="28.0">
+      <label for="select-led">Modo LED D3:</label>
+      <select id="select-led">
+        <option value="auto">Automático (por umbral)</option>
+        <option value="on">Forzar Encendido</option>
+        <option value="off">Forzar Apagado</option>
+      </select>
+      <button onclick="guardarConfig()">Aplicar</button>
+      <span id="config-msg" class="label" style="margin: 0;"></span>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Fecha y Hora</th>
+          <th>Temperatura (°C)</th>
+          <th>Humedad (%)</th>
+          <th>LED D3</th>
+        </tr>
+      </thead>
+      <tbody id="tabla-lecturas">
+        <tr><td colspan="5">Cargando lecturas...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    async function actualizarDashboard() {
+      try {
+        const [resActual, resStats, resHist] = await Promise.all([
+          fetch('/api/actual'),
+          fetch('/api/estadisticas'),
+          fetch('/api/lecturas?limite=15')
+        ]);
+        const actual = await resActual.json();
+        const stats = await resStats.json();
+        const hist = await resHist.json();
+
+        document.getElementById('modo-badge').textContent = actual.mock_mode
+          ? 'Modo Simulación (MOCK)'
+          : 'Hardware Real (GrovePi+)';
+
+        if (actual.lectura) {
+          document.getElementById('temp-actual').textContent = actual.lectura.temperatura_c.toFixed(2) + ' °C';
+          document.getElementById('hum-actual').textContent = actual.lectura.humedad_pct.toFixed(2) + ' %';
+        }
+
+        const ledEl = document.getElementById('led-estado');
+        if (actual.estado_led === 1) {
+          ledEl.textContent = 'ENCENDIDO (' + actual.modo_led.toUpperCase() + ')';
+          ledEl.className = 'led-pill led-on';
+        } else {
+          ledEl.textContent = 'APAGADO (' + actual.modo_led.toUpperCase() + ')';
+          ledEl.className = 'led-pill led-off';
+        }
+        document.getElementById('umbral-info').textContent = 'Umbral: ' + actual.umbral_temp.toFixed(1) + ' °C';
+
+        if (stats.total > 0) {
+          document.getElementById('stats-resumen').innerHTML =
+            'Total: ' + stats.total + '<br>' +
+            'Temp: ' + stats.temp_min + ' / ' + stats.temp_promedio + ' / ' + stats.temp_max + ' °C<br>' +
+            'Hum: ' + stats.hum_min + ' / ' + stats.hum_promedio + ' / ' + stats.hum_max + ' %';
+        } else {
+          document.getElementById('stats-resumen').textContent = 'Sin lecturas registradas.';
+        }
+
+        const tbody = document.getElementById('tabla-lecturas');
+        if (hist.lecturas.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5">Sin registros</td></tr>';
+        } else {
+          tbody.innerHTML = hist.lecturas.map(r =>
+            '<tr>' +
+              '<td>' + r.id + '</td>' +
+              '<td>' + r.fecha_hora + '</td>' +
+              '<td>' + r.temperatura_c.toFixed(2) + '</td>' +
+              '<td>' + r.humedad_pct.toFixed(2) + '</td>' +
+              '<td>' + (r.estado_led ? 'ON' : 'OFF') + '</td>' +
+            '</tr>'
+          ).join('');
+        }
+      } catch (e) {
+        document.getElementById('modo-badge').textContent = 'Error de conexión';
+      }
+    }
+
+    async function guardarConfig() {
+      const umbral = parseFloat(document.getElementById('input-umbral').value);
+      const modo = document.getElementById('select-led').value;
+      const msgEl = document.getElementById('config-msg');
+      try {
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ umbral_temp: umbral, modo_led: modo })
+        });
+        const data = await res.json();
+        msgEl.textContent = res.ok ? 'Actualizado' : ('Error: ' + data.error);
+        actualizarDashboard();
+      } catch (e) {
+        msgEl.textContent = 'Error de red';
+      }
+    }
+
+    actualizarDashboard();
+    setInterval(actualizarDashboard, 3000);
+  </script>
+</body>
+</html>
