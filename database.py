@@ -1,79 +1,102 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Capa de persistencia SQLite para almacenar y consultar lecturas ambientales.
+Capa de persistencia en SQLite para el proyecto STYH.
+Gestiona dos tablas: 'lecturas' (mediciones cada 3s) y 'historial_eventos'
+(transiciones de umbral y acciones sobre el buzzer).
 """
 
 import os
 import sqlite3
 from datetime import datetime
 
-DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sensores.db")
+RUTA_DB_DEFECTO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sensores.db")
 
 
-def obtener_conexion(db_path=DEFAULT_DB_PATH):
-    """Retorna una conexion SQLite configurada con acceso por nombre de columna."""
+def obtener_conexion(db_path=RUTA_DB_DEFECTO):
+    """Abre una conexion SQLite con acceso a columnas por nombre."""
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     return conn
 
 
-def inicializar_db(db_path=DEFAULT_DB_PATH):
-    """Crea la tabla lecturas si no existe y asegura compatibilidad de columnas."""
+def inicializar_db(db_path=RUTA_DB_DEFECTO):
+    """Crea las tablas 'lecturas' e 'historial_eventos' si no existen."""
     conn = obtener_conexion(db_path)
     try:
         cursor = conn.cursor()
+
+        # Si existe una tabla 'lecturas' de una version anterior con esquema distinto,
+        # la respaldamos para crear el esquema nuevo sin errores.
+        cursor.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='lecturas'"
+        )
+        if cursor.fetchone() is not None:
+            cursor.execute("PRAGMA table_info(lecturas)")
+            cols = [fila["name"] for fila in cursor.fetchall()]
+            if "temperatura" not in cols or "buzzer_activo" not in cols:
+                cursor.execute("DROP TABLE IF EXISTS lecturas_respaldo_v1")
+                cursor.execute("ALTER TABLE lecturas RENAME TO lecturas_respaldo_v1")
+
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS lecturas (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 fecha_hora TEXT NOT NULL,
-                temperatura_c REAL NOT NULL,
-                humedad_pct REAL NOT NULL,
-                estado_led INTEGER NOT NULL DEFAULT 0
+                temperatura REAL NOT NULL,
+                humedad REAL NOT NULL,
+                estado TEXT NOT NULL,
+                led_encendido INTEGER NOT NULL DEFAULT 0,
+                buzzer_activo INTEGER NOT NULL DEFAULT 0
             )
             """
         )
-        # Migracion segura si existe una tabla v0.1 sin la columna estado_led
-        cursor.execute("PRAGMA table_info(lecturas)")
-        columnas = [fila["name"] for fila in cursor.fetchall()]
-        if "estado_led" not in columnas:
-            cursor.execute(
-                "ALTER TABLE lecturas ADD COLUMN estado_led INTEGER NOT NULL DEFAULT 0"
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS historial_eventos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fecha_hora TEXT NOT NULL,
+                tipo_evento TEXT NOT NULL,
+                temperatura REAL,
+                umbral REAL,
+                descripcion TEXT NOT NULL
             )
+            """
+        )
         conn.commit()
     finally:
         conn.close()
 
 
-def _fila_a_dict(fila):
-    """Convierte un sqlite3.Row de lecturas a diccionario serializable en JSON."""
-    if fila is None:
-        return None
-    return {
-        "id": fila["id"],
-        "fecha_hora": fila["fecha_hora"],
-        "temperatura_c": fila["temperatura_c"],
-        "humedad_pct": fila["humedad_pct"],
-        "estado_led": fila["estado_led"],
-    }
+def _ahora_texto():
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def insertar_lectura(temperatura_c, humedad_pct, estado_led=0,
-                     fecha_hora=None, db_path=DEFAULT_DB_PATH):
-    """Inserta una lectura valida en SQLite y retorna su ID."""
+def insertar_lectura(temperatura, humedad, estado="NORMAL",
+                     led_encendido=0, buzzer_activo=0,
+                     fecha_hora=None, db_path=RUTA_DB_DEFECTO):
+    """Guarda una medicion validada en la tabla 'lecturas' y retorna su id."""
     if fecha_hora is None:
-        fecha_hora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        fecha_hora = _ahora_texto()
 
     conn = obtener_conexion(db_path)
     try:
         cursor = conn.cursor()
         cursor.execute(
             """
-            INSERT INTO lecturas (fecha_hora, temperatura_c, humedad_pct, estado_led)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO lecturas
+                (fecha_hora, temperatura, humedad, estado, led_encendido, buzzer_activo)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (fecha_hora, float(temperatura_c), float(humedad_pct), int(estado_led)),
+            (
+                fecha_hora,
+                float(temperatura),
+                float(humedad),
+                str(estado),
+                int(led_encendido),
+                int(buzzer_activo),
+            ),
         )
         conn.commit()
         return cursor.lastrowid
@@ -81,45 +104,120 @@ def insertar_lectura(temperatura_c, humedad_pct, estado_led=0,
         conn.close()
 
 
-def obtener_lecturas(limite=20, db_path=DEFAULT_DB_PATH):
-    """Retorna las ultimas N lecturas ordenadas de la mas reciente a la mas antigua."""
+def insertar_evento(tipo_evento, temperatura, umbral, descripcion,
+                    fecha_hora=None, db_path=RUTA_DB_DEFECTO):
+    """Registra una transicion de umbral o evento de buzzer en 'historial_eventos'."""
+    if fecha_hora is None:
+        fecha_hora = _ahora_texto()
+
     conn = obtener_conexion(db_path)
     try:
         cursor = conn.cursor()
         cursor.execute(
             """
-            SELECT id, fecha_hora, temperatura_c, humedad_pct, estado_led
+            INSERT INTO historial_eventos
+                (fecha_hora, tipo_evento, temperatura, umbral, descripcion)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                fecha_hora,
+                str(tipo_evento),
+                float(temperatura) if temperatura is not None else None,
+                float(umbral) if umbral is not None else None,
+                str(descripcion),
+            ),
+        )
+        conn.commit()
+        return cursor.lastrowid
+    finally:
+        conn.close()
+
+
+def obtener_lecturas(limite=40, db_path=RUTA_DB_DEFECTO):
+    """Devuelve las ultimas N lecturas ordenadas de la mas reciente a la mas antigua."""
+    conn = obtener_conexion(db_path)
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT id, fecha_hora, temperatura, humedad, estado, led_encendido, buzzer_activo
             FROM lecturas
             ORDER BY id DESC
             LIMIT ?
             """,
             (int(limite),),
         )
-        return [_fila_a_dict(fila) for fila in cursor.fetchall()]
+        return [dict(fila) for fila in cursor.fetchall()]
     finally:
         conn.close()
 
 
-def obtener_lectura_actual(db_path=DEFAULT_DB_PATH):
-    """Retorna la lectura mas reciente almacenada o None si no hay registros."""
+def obtener_lectura_actual(db_path=RUTA_DB_DEFECTO):
+    """Retorna la medicion mas reciente o None si la tabla esta vacia."""
+    filas = obtener_lecturas(limite=1, db_path=db_path)
+    return filas[0] if filas else None
+
+
+def obtener_eventos(limite=50, tipo=None, db_path=RUTA_DB_DEFECTO):
+    """Devuelve el historial de eventos, opcionalmente filtrado por tipo_evento."""
+    conn = obtener_conexion(db_path)
+    try:
+        cursor = conn.cursor()
+        if tipo and tipo != "TODOS":
+            cursor.execute(
+                """
+                SELECT id, fecha_hora, tipo_evento, temperatura, umbral, descripcion
+                FROM historial_eventos
+                WHERE tipo_evento = ?
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (tipo, int(limite)),
+            )
+        else:
+            cursor.execute(
+                """
+                SELECT id, fecha_hora, tipo_evento, temperatura, umbral, descripcion
+                FROM historial_eventos
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (int(limite),),
+            )
+        return [dict(fila) for fila in cursor.fetchall()]
+    finally:
+        conn.close()
+
+
+def obtener_resumen_eventos(db_path=RUTA_DB_DEFECTO):
+    """Cuenta cuantos eventos de cada tipo hay en historial_eventos."""
+    resumen = {
+        "SUBIO_UMBRAL": 0,
+        "BAJO_UMBRAL": 0,
+        "PRUEBA_BUZZER": 0,
+        "SILENCIADO": 0,
+    }
     conn = obtener_conexion(db_path)
     try:
         cursor = conn.cursor()
         cursor.execute(
             """
-            SELECT id, fecha_hora, temperatura_c, humedad_pct, estado_led
-            FROM lecturas
-            ORDER BY id DESC
-            LIMIT 1
+            SELECT tipo_evento, COUNT(*) AS cantidad
+            FROM historial_eventos
+            GROUP BY tipo_evento
             """
         )
-        return _fila_a_dict(cursor.fetchone())
+        for fila in cursor.fetchall():
+            tipo = fila["tipo_evento"]
+            if tipo in resumen:
+                resumen[tipo] = fila["cantidad"]
+        return resumen
     finally:
         conn.close()
 
 
-def obtener_estadisticas(db_path=DEFAULT_DB_PATH):
-    """Calcula total, minimo, maximo y promedio de temperatura y humedad."""
+def obtener_estadisticas(db_path=RUTA_DB_DEFECTO):
+    """Calcula minimos, maximos y promedios historicos de temperatura y humedad."""
     conn = obtener_conexion(db_path)
     try:
         cursor = conn.cursor()
@@ -127,12 +225,12 @@ def obtener_estadisticas(db_path=DEFAULT_DB_PATH):
             """
             SELECT
                 COUNT(*) AS total,
-                MIN(temperatura_c) AS temp_min,
-                MAX(temperatura_c) AS temp_max,
-                AVG(temperatura_c) AS temp_promedio,
-                MIN(humedad_pct) AS hum_min,
-                MAX(humedad_pct) AS hum_max,
-                AVG(humedad_pct) AS hum_promedio
+                MIN(temperatura) AS temp_min,
+                MAX(temperatura) AS temp_max,
+                AVG(temperatura) AS temp_promedio,
+                MIN(humedad) AS hum_min,
+                MAX(humedad) AS hum_max,
+                AVG(humedad) AS hum_promedio
             FROM lecturas
             """
         )

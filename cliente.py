@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Cliente de consola independiente que consume la API REST del servidor Flask
-para mostrar lecturas en tiempo real y configurar el umbral de alerta o el LED.
+para mostrar lecturas en tiempo real y configurar el umbral de alerta o el buzzer.
 """
 
 import argparse
@@ -34,42 +34,47 @@ def main():
     parser.add_argument("--port", type=int, default=5000, help="Puerto del servidor Flask")
     parser.add_argument("--intervalo", type=float, default=3.0, help="Segundos entre consultas")
     parser.add_argument("--umbral", type=float, default=None, help="Nuevo umbral de temperatura (C)")
-    parser.add_argument("--led", choices=["auto", "on", "off"], default=None, help="Modo del LED D3")
+    parser.add_argument("--probar-buzzer", choices=["subida", "bajada", "critico"], default=None,
+                        help="Prueba un tono del buzzer en D2")
     parser.add_argument("--una-vez", action="store_true", help="Consultar una sola vez y salir")
     args = parser.parse_args()
 
     base_url = "http://{}:{}".format(args.host, args.port)
 
-    if args.umbral is not None or args.led is not None:
-        payload = {}
-        if args.umbral is not None:
-            payload["umbral_temp"] = args.umbral
-        if args.led is not None:
-            payload["modo_led"] = args.led
+    if args.umbral is not None:
         try:
-            resp = peticion_json(base_url + "/api/config", datos=payload)
-            print("[CONFIG] {}".format(resp))
+            resp = peticion_json(base_url + "/api/umbral", datos={"umbral": args.umbral})
+            print("[UMBRAL] {}".format(resp))
         except urllib.error.URLError as err:
-            print("[ERROR CONFIG] No se pudo conectar a {}: {}".format(base_url, err))
+            print("[ERROR] No se pudo conectar a {}: {}".format(base_url, err))
             sys.exit(1)
+
+    if args.probar_buzzer is not None:
+        try:
+            resp = peticion_json(base_url + "/api/buzzer/probar", datos={"tipo": args.probar_buzzer})
+            print("[BUZZER] {}".format(resp))
+        except urllib.error.URLError as err:
+            print("[ERROR] {}".format(err))
 
     print("Conectado a {} (Ctrl+C para salir)...\n".format(base_url))
     try:
         while True:
             try:
-                actual = peticion_json(base_url + "/api/actual")
-                stats = peticion_json(base_url + "/api/estadisticas")
-                lectura = actual.get("lectura")
-                led_txt = "ON" if actual.get("estado_led") == 1 else "OFF"
+                est = peticion_json(base_url + "/api/estado")
+                lectura = est.get("lectura")
+                led_txt = "ON" if est.get("led_encendido") == 1 else "OFF"
+                buz_txt = "SILENCIADO" if est.get("buzzer_silenciado") else ("ON" if est.get("buzzer_activo") else "LISTO")
+                stats = est.get("estadisticas") or {}
                 if lectura:
                     print(
-                        "[{}] Temp: {:5.2f} C | Hum: {:5.2f} % | LED D3: {} ({}) | Umbral: {:.1f} C | Total DB: {}".format(
+                        "[{}] Temp: {:5.2f} C | Hum: {:5.2f} % | Estado: {} | LED D3: {} | Buzzer D2: {} | Umbral: {:.1f} C | Total DB: {}".format(
                             lectura["fecha_hora"],
-                            lectura["temperatura_c"],
-                            lectura["humedad_pct"],
+                            lectura["temperatura"],
+                            lectura["humedad"],
+                            est.get("estado", "NORMAL"),
                             led_txt,
-                            actual.get("modo_led", "auto"),
-                            actual.get("umbral_temp", 28.0),
+                            buz_txt,
+                            est.get("umbral", 28.0),
                             stats.get("total", 0),
                         )
                     )

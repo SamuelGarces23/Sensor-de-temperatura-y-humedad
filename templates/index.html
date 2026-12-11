@@ -3,178 +3,579 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>STYH - Monitoreo Clima Raspberry Pi</title>
+  <title>STYH - Monitor Ambiental GrovePi+</title>
   <style>
     :root {
       --bg: #0f172a;
       --card: #1e293b;
+      --card2: #162032;
       --border: #334155;
       --text: #f8fafc;
       --muted: #94a3b8;
-      --accent: #38bdf8;
-      --ok: #22c55e;
-      --warn: #ef4444;
+      --blue: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --purple: #a855f7;
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); }
-    .container { max-width: 1000px; margin: 0 auto; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
-    h1 { margin: 0; font-size: 1.5rem; }
-    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; background: var(--card); border: 1px solid var(--border); color: var(--muted); }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
-    .label { font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
-    .value { font-size: 2rem; font-weight: 700; color: var(--accent); }
-    .led-pill { display: inline-block; padding: 6px 14px; border-radius: 999px; font-weight: 600; font-size: 0.95rem; }
-    .led-on { background: rgba(34, 197, 94, 0.2); color: var(--ok); border: 1px solid var(--ok); }
-    .led-off { background: rgba(148, 163, 184, 0.15); color: var(--muted); border: 1px solid var(--border); }
-    .controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 24px; }
-    input[type="number"], select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 0.95rem; }
-    button { background: var(--accent); color: #0f172a; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 600; cursor: pointer; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+    body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); }
+    .container { max-width: 1180px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 1.4rem; }
+    h2 { margin: 0 0 12px 0; font-size: 1.05rem; color: var(--text); }
+    .badge { padding: 5px 12px; border-radius: 999px; font-size: 0.82rem; background: var(--card); border: 1px solid var(--border); color: var(--muted); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .label { font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
+    .value { font-size: 1.9rem; font-weight: 700; color: var(--blue); }
+    .pill { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 0.86rem; font-weight: 600; }
+    .pill-ok { background: rgba(34,197,94,0.18); color: var(--green); border: 1px solid var(--green); }
+    .pill-warn { background: rgba(239,68,68,0.18); color: var(--red); border: 1px solid var(--red); }
+    .pill-off { background: rgba(148,163,184,0.15); color: var(--muted); border: 1px solid var(--border); }
+    .pill-amber { background: rgba(245,158,11,0.18); color: var(--amber); border: 1px solid var(--amber); }
+
+    .controls-grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 14px; margin-bottom: 18px; }
+    @media (max-width: 850px) { .controls-grid { grid-template-columns: 1fr; } }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--blue); }
+    input[type="number"], select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 0.9rem; }
+    button { border: none; border-radius: 8px; padding: 8px 13px; font-weight: 600; font-size: 0.86rem; cursor: pointer; background: var(--blue); color: #0f172a; }
     button:hover { opacity: 0.9; }
-    table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
-    th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
-    th { background: rgba(15, 23, 42, 0.6); color: var(--muted); font-weight: 600; }
-    tr:last-child td { border-bottom: none; }
+    .btn-warn { background: var(--amber); color: #0f172a; }
+    .btn-crit { background: var(--red); color: #fff; }
+    .btn-ok { background: var(--green); color: #0f172a; }
+    .btn-sec { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
+
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
+    .chart-wide { grid-column: span 2; }
+    @media (max-width: 850px) { .charts-grid { grid-template-columns: 1fr; } .chart-wide { grid-column: span 1; } }
+    .canvas-wrap { position: relative; width: 100%; }
+    canvas { width: 100%; height: 230px; display: block; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+    .tooltip { position: absolute; display: none; pointer-events: none; background: rgba(15,23,42,0.95); border: 1px solid var(--blue); color: var(--text); padding: 6px 10px; border-radius: 6px; font-size: 0.78rem; white-space: nowrap; z-index: 10; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+    .tab-btn.active { background: var(--blue); color: #0f172a; }
+    .timeline { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; margin-bottom: 14px; }
+    .ev-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--bg); border-left: 4px solid var(--border); font-size: 0.88rem; }
+    .ev-SUBIO_UMBRAL { border-left-color: var(--red); }
+    .ev-BAJO_UMBRAL { border-left-color: var(--green); }
+    .ev-PRUEBA_BUZZER { border-left-color: var(--amber); }
+    .ev-SILENCIADO { border-left-color: var(--purple); }
+
+    .table-wrap { overflow-x: auto; max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; background: var(--bg); font-size: 0.85rem; }
+    th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { background: var(--card2); color: var(--muted); position: sticky; top: 0; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>Monitoreo Ambiental GrovePi+ (STYH)</h1>
-      <span id="modo-badge" class="badge">Conectando...</span>
-    </header>
+<div class="container">
+  <header>
+    <h1>STYH - Monitoreo Ambiental Raspberry Pi + GrovePi+</h1>
+    <span id="badge-modo" class="badge">Conectando...</span>
+  </header>
 
-    <div class="grid">
-      <div class="card">
-        <div class="label">Temperatura Actual (D4)</div>
-        <div id="temp-actual" class="value">-- °C</div>
-      </div>
-      <div class="card">
-        <div class="label">Humedad Relativa (D4)</div>
-        <div id="hum-actual" class="value">-- %</div>
-      </div>
-      <div class="card">
-        <div class="label">Actuador LED (D3)</div>
-        <div id="led-estado" class="led-pill led-off">APAGADO</div>
-        <div id="umbral-info" class="label" style="margin-top: 10px;">Umbral: -- °C</div>
-      </div>
-      <div class="card">
-        <div class="label">Estadísticas (SQLite)</div>
-        <div id="stats-resumen" style="font-size: 0.92rem; line-height: 1.5; color: var(--text);">
-          Cargando...
-        </div>
-      </div>
+  <!-- Tarjetas en vivo -->
+  <div class="cards">
+    <div class="card">
+      <div class="label">Temperatura Actual (D4)</div>
+      <div id="val-temp" class="value">-- °C</div>
     </div>
-
-    <div class="card controls">
-      <label for="input-umbral">Umbral Alerta (°C):</label>
-      <input id="input-umbral" type="number" step="0.5" min="-40" max="80" value="28.0">
-      <label for="select-led">Modo LED D3:</label>
-      <select id="select-led">
-        <option value="auto">Automático (por umbral)</option>
-        <option value="on">Forzar Encendido</option>
-        <option value="off">Forzar Apagado</option>
-      </select>
-      <button onclick="guardarConfig()">Aplicar</button>
-      <span id="config-msg" class="label" style="margin: 0;"></span>
+    <div class="card">
+      <div class="label">Humedad Relativa (D4)</div>
+      <div id="val-hum" class="value">-- %</div>
     </div>
-
-    <table>
-      <thead>
-        <tr>
-          <th>ID</th>
-          <th>Fecha y Hora</th>
-          <th>Temperatura (°C)</th>
-          <th>Humedad (%)</th>
-          <th>LED D3</th>
-        </tr>
-      </thead>
-      <tbody id="tabla-lecturas">
-        <tr><td colspan="5">Cargando lecturas...</td></tr>
-      </tbody>
-    </table>
+    <div class="card">
+      <div class="label">Umbral Configurado</div>
+      <div id="val-umbral" class="value" style="color: var(--amber);">28.0 °C</div>
+      <div id="val-estado" class="label" style="margin: 4px 0 0 0;">Estado: NORMAL</div>
+    </div>
+    <div class="card">
+      <div class="label">LED Verde (D3)</div>
+      <div id="pill-led" class="pill pill-off">APAGADO</div>
+      <div id="val-stats" class="label" style="margin-top: 8px;">Min/Max: --</div>
+    </div>
+    <div class="card">
+      <div class="label">Buzzer (D2)</div>
+      <div id="pill-buzzer" class="pill pill-off">LISTO</div>
+      <div id="val-silencio" class="label" style="margin-top: 8px;">Audio activo</div>
+    </div>
   </div>
 
-  <script>
-    async function actualizarDashboard() {
-      try {
-        const [resActual, resStats, resHist] = await Promise.all([
-          fetch('/api/actual'),
-          fetch('/api/estadisticas'),
-          fetch('/api/lecturas?limite=15')
-        ]);
-        const actual = await resActual.json();
-        const stats = await resStats.json();
-        const hist = await resHist.json();
+  <!-- Controles interactivos -->
+  <div class="controls-grid">
+    <div class="card">
+      <h2>Control de Umbral en Vivo</h2>
+      <div class="row">
+        <input id="slider-umbral" type="range" min="15" max="45" step="0.5" value="28.0" oninput="sincronizarInputUmbral(this.value)">
+        <input id="input-umbral" type="number" min="-40" max="80" step="0.5" value="28.0" style="width: 82px;">
+        <button onclick="guardarUmbral()">Aplicar</button>
+      </div>
+      <div id="msg-umbral" class="label" style="margin-top: 8px;"></div>
+    </div>
 
-        document.getElementById('modo-badge').textContent = actual.mock_mode
-          ? 'Modo Simulación (MOCK)'
-          : 'Hardware Real (GrovePi+)';
+    <div class="card">
+      <h2>Pruebas y Silencio del Buzzer (D2)</h2>
+      <div class="row">
+        <button class="btn-warn" onclick="probarBuzzer('subida')">Probar Alerta Subida</button>
+        <button class="btn-ok" onclick="probarBuzzer('bajada')">Probar Tono Bajada</button>
+        <button class="btn-crit" onclick="probarBuzzer('critico')">Probar Alerta Critica</button>
+        <button id="btn-silencio" class="btn-sec" onclick="alternarSilencio()">Silenciar Buzzer</button>
+      </div>
+      <div id="msg-buzzer" class="label" style="margin-top: 8px;"></div>
+    </div>
+  </div>
 
-        if (actual.lectura) {
-          document.getElementById('temp-actual').textContent = actual.lectura.temperatura_c.toFixed(2) + ' °C';
-          document.getElementById('hum-actual').textContent = actual.lectura.humedad_pct.toFixed(2) + ' %';
-        }
+  <!-- Graficas Canvas 100% Offline -->
+  <div class="charts-grid">
+    <div class="card chart-wide">
+      <h2>Grafica 1: Temperatura en Tiempo Real, Umbral y Eventos (Pasa el mouse sobre los puntos)</h2>
+      <div class="canvas-wrap">
+        <canvas id="canvas-temp"></canvas>
+        <div id="tip-temp" class="tooltip"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Grafica 2: Humedad Relativa (%)</h2>
+      <div class="canvas-wrap">
+        <canvas id="canvas-hum"></canvas>
+        <div id="tip-hum" class="tooltip"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Grafica 3: Resumen de Eventos</h2>
+      <div class="canvas-wrap">
+        <canvas id="canvas-eventos"></canvas>
+      </div>
+    </div>
+  </div>
 
-        const ledEl = document.getElementById('led-estado');
-        if (actual.estado_led === 1) {
-          ledEl.textContent = 'ENCENDIDO (' + actual.modo_led.toUpperCase() + ')';
-          ledEl.className = 'led-pill led-on';
-        } else {
-          ledEl.textContent = 'APAGADO (' + actual.modo_led.toUpperCase() + ')';
-          ledEl.className = 'led-pill led-off';
-        }
-        document.getElementById('umbral-info').textContent = 'Umbral: ' + actual.umbral_temp.toFixed(1) + ' °C';
+  <!-- Linea de tiempo y Visor SQLite -->
+  <div class="card">
+    <div class="tabs">
+      <button id="tab-timeline" class="tab-btn active" onclick="cambiarVista('timeline')">Linea de Tiempo y Eventos</button>
+      <button id="tab-lecturas" class="tab-btn btn-sec" onclick="cambiarVista('lecturas')">Tabla SQLite: lecturas</button>
+      <button id="tab-eventos" class="tab-btn btn-sec" onclick="cambiarVista('eventos')">Tabla SQLite: historial_eventos</button>
+      <div style="margin-left: auto; display: flex; gap: 8px;">
+        <a href="/api/exportar/lecturas"><button type="button" class="btn-sec">Descargar lecturas.csv</button></a>
+        <a href="/api/exportar/historial_eventos"><button type="button" class="btn-sec">Descargar eventos.csv</button></a>
+      </div>
+    </div>
 
-        if (stats.total > 0) {
-          document.getElementById('stats-resumen').innerHTML =
-            'Total: ' + stats.total + '<br>' +
-            'Temp: ' + stats.temp_min + ' / ' + stats.temp_promedio + ' / ' + stats.temp_max + ' °C<br>' +
-            'Hum: ' + stats.hum_min + ' / ' + stats.hum_promedio + ' / ' + stats.hum_max + ' %';
-        } else {
-          document.getElementById('stats-resumen').textContent = 'Sin lecturas registradas.';
-        }
+    <!-- Vista 1: Timeline -->
+    <div id="vista-timeline">
+      <div class="row" style="margin-bottom: 10px;">
+        <span class="label" style="margin: 0;">Filtrar por tipo:</span>
+        <select id="filtro-evento" onchange="actualizarTodo()">
+          <option value="TODOS">Todos los eventos</option>
+          <option value="SUBIO_UMBRAL">SUBIO_UMBRAL</option>
+          <option value="BAJO_UMBRAL">BAJO_UMBRAL</option>
+          <option value="PRUEBA_BUZZER">PRUEBA_BUZZER</option>
+          <option value="SILENCIADO">SILENCIADO</option>
+        </select>
+      </div>
+      <div id="lista-timeline" class="timeline"></div>
+    </div>
 
-        const tbody = document.getElementById('tabla-lecturas');
-        if (hist.lecturas.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5">Sin registros</td></tr>';
-        } else {
-          tbody.innerHTML = hist.lecturas.map(r =>
-            '<tr>' +
-              '<td>' + r.id + '</td>' +
-              '<td>' + r.fecha_hora + '</td>' +
-              '<td>' + r.temperatura_c.toFixed(2) + '</td>' +
-              '<td>' + r.humedad_pct.toFixed(2) + '</td>' +
-              '<td>' + (r.estado_led ? 'ON' : 'OFF') + '</td>' +
-            '</tr>'
-          ).join('');
-        }
-      } catch (e) {
-        document.getElementById('modo-badge').textContent = 'Error de conexión';
-      }
+    <!-- Vista 2: Tabla lecturas -->
+    <div id="vista-lecturas" style="display: none;">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Fecha y Hora</th><th>Temp (C)</th><th>Humedad (%)</th><th>Estado</th><th>LED</th><th>Buzzer</th></tr>
+          </thead>
+          <tbody id="tbody-lecturas"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Vista 3: Tabla historial_eventos -->
+    <div id="vista-eventos" style="display: none;">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Fecha y Hora</th><th>Tipo</th><th>Temp (C)</th><th>Umbral (C)</th><th>Descripcion</th></tr>
+          </thead>
+          <tbody id="tbody-eventos"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  var puntosTemp = [];
+  var puntosHum = [];
+  var umbralEditado = false;
+
+  function sincronizarInputUmbral(val) {
+    umbralEditado = true;
+    document.getElementById('input-umbral').value = val;
+  }
+
+  document.getElementById('input-umbral').addEventListener('input', function() {
+    umbralEditado = true;
+    document.getElementById('slider-umbral').value = this.value;
+  });
+
+  function cambiarVista(nombre) {
+    document.getElementById('vista-timeline').style.display = (nombre === 'timeline') ? 'block' : 'none';
+    document.getElementById('vista-lecturas').style.display = (nombre === 'lecturas') ? 'block' : 'none';
+    document.getElementById('vista-eventos').style.display = (nombre === 'eventos') ? 'block' : 'none';
+    ['timeline', 'lecturas', 'eventos'].forEach(function(id) {
+      var btn = document.getElementById('tab-' + id);
+      btn.className = (id === nombre) ? 'tab-btn active' : 'tab-btn btn-sec';
+    });
+  }
+
+  function iconoEvento(tipo) {
+    if (tipo === 'SUBIO_UMBRAL') return '[ALTA]';
+    if (tipo === 'BAJO_UMBRAL') return '[NORMAL]';
+    if (tipo === 'PRUEBA_BUZZER') return '[TEST]';
+    if (tipo === 'SILENCIADO') return '[AUDIO]';
+    return '[INFO]';
+  }
+
+  function prepararCanvas(canvas) {
+    var rect = canvas.getBoundingClientRect();
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+    canvas.height = Math.floor(230 * dpr);
+    var ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    return { ctx: ctx, w: rect.width || 600, h: 230 };
+  }
+
+  function dibujarGraficaTemp(lecturas, eventos, umbral) {
+    var canvas = document.getElementById('canvas-temp');
+    var info = prepararCanvas(canvas);
+    var ctx = info.ctx, w = info.w, h = info.h;
+    var pad = { l: 46, r: 18, t: 18, b: 28 };
+    ctx.clearRect(0, 0, w, h);
+
+    if (!lecturas.length) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('Esperando lecturas del sensor...', 20, 40);
+      return;
     }
 
-    async function guardarConfig() {
-      const umbral = parseFloat(document.getElementById('input-umbral').value);
-      const modo = document.getElementById('select-led').value;
-      const msgEl = document.getElementById('config-msg');
-      try {
-        const res = await fetch('/api/config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ umbral_temp: umbral, modo_led: modo })
-        });
-        const data = await res.json();
-        msgEl.textContent = res.ok ? 'Actualizado' : ('Error: ' + data.error);
-        actualizarDashboard();
-      } catch (e) {
-        msgEl.textContent = 'Error de red';
-      }
+    var datos = lecturas.slice().reverse();
+    var vals = datos.map(function(d) { return d.temperatura; }).concat([umbral]);
+    var minV = Math.floor(Math.min.apply(null, vals) - 2);
+    var maxV = Math.ceil(Math.max.apply(null, vals) + 2);
+    if (maxV === minV) maxV = minV + 4;
+
+    var plotW = w - pad.l - pad.r;
+    var plotH = h - pad.t - pad.b;
+
+    function xPos(i) { return pad.l + (datos.length === 1 ? plotW / 2 : (i / (datos.length - 1)) * plotW); }
+    function yPos(v) { return pad.t + plotH - ((v - minV) / (maxV - minV)) * plotH; }
+
+    // Rejilla horizontal
+    ctx.strokeStyle = '#1e293b';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px sans-serif';
+    for (var g = 0; g <= 4; g++) {
+      var valG = minV + (g / 4) * (maxV - minV);
+      var yg = yPos(valG);
+      ctx.beginPath(); ctx.moveTo(pad.l, yg); ctx.lineTo(w - pad.r, yg); ctx.stroke();
+      ctx.fillText(valG.toFixed(1) + '°', 6, yg + 4);
     }
 
-    actualizarDashboard();
-    setInterval(actualizarDashboard, 3000);
-  </script>
+    // Linea punteada de umbral
+    var yu = yPos(umbral);
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(pad.l, yu); ctx.lineTo(w - pad.r, yu); ctx.stroke();
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillText('Umbral ' + umbral.toFixed(1) + '°C', pad.l + 6, Math.max(14, yu - 5));
+    ctx.restore();
+
+    // Curva temperatura
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    datos.forEach(function(d, i) {
+      var x = xPos(i), y = yPos(d.temperatura);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Mapa rapido de eventos por fecha_hora
+    var evPorHora = {};
+    eventos.forEach(function(ev) {
+      if (ev.tipo_evento === 'SUBIO_UMBRAL' || ev.tipo_evento === 'BAJO_UMBRAL') {
+        evPorHora[ev.fecha_hora] = ev.tipo_evento;
+      }
+    });
+
+    puntosTemp = [];
+    datos.forEach(function(d, i) {
+      var x = xPos(i), y = yPos(d.temperatura);
+      var evTipo = evPorHora[d.fecha_hora] || null;
+      var color = '#38bdf8', radio = 3.2;
+      if (evTipo === 'SUBIO_UMBRAL') { color = '#ef4444'; radio = 6; }
+      else if (evTipo === 'BAJO_UMBRAL') { color = '#22c55e'; radio = 6; }
+      else if (d.estado === 'CRITICO') { color = '#ef4444'; radio = 4.2; }
+      else if (d.estado === 'ALERTA') { color = '#f59e0b'; radio = 4.2; }
+
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(x, y, radio, 0, Math.PI * 2); ctx.fill();
+      puntosTemp.push({ x: x, y: y, r: radio + 5, d: d, ev: evTipo });
+    });
+
+    // Etiquetas tiempo inicio / fin
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(datos[0].fecha_hora.slice(11), pad.l, h - 8);
+    ctx.fillText(datos[datos.length - 1].fecha_hora.slice(11), w - pad.r - 48, h - 8);
+  }
+
+  function dibujarGraficaHum(lecturas) {
+    var canvas = document.getElementById('canvas-hum');
+    var info = prepararCanvas(canvas);
+    var ctx = info.ctx, w = info.w, h = info.h;
+    var pad = { l: 42, r: 16, t: 18, b: 28 };
+    ctx.clearRect(0, 0, w, h);
+
+    if (!lecturas.length) return;
+    var datos = lecturas.slice().reverse();
+    var minV = 0, maxV = 100;
+    var plotW = w - pad.l - pad.r;
+    var plotH = h - pad.t - pad.b;
+
+    function xPos(i) { return pad.l + (datos.length === 1 ? plotW / 2 : (i / (datos.length - 1)) * plotW); }
+    function yPos(v) { return pad.t + plotH - ((v - minV) / (maxV - minV)) * plotH; }
+
+    ctx.strokeStyle = '#1e293b';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px sans-serif';
+    [0, 25, 50, 75, 100].forEach(function(valG) {
+      var yg = yPos(valG);
+      ctx.beginPath(); ctx.moveTo(pad.l, yg); ctx.lineTo(w - pad.r, yg); ctx.stroke();
+      ctx.fillText(valG + '%', 6, yg + 4);
+    });
+
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    datos.forEach(function(d, i) {
+      var x = xPos(i), y = yPos(d.humedad);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    puntosHum = [];
+    datos.forEach(function(d, i) {
+      var x = xPos(i), y = yPos(d.humedad);
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      puntosHum.push({ x: x, y: y, r: 8, d: d });
+    });
+  }
+
+  function dibujarGraficaEventos(resumen) {
+    var canvas = document.getElementById('canvas-eventos');
+    var info = prepararCanvas(canvas);
+    var ctx = info.ctx, w = info.w, h = info.h;
+    ctx.clearRect(0, 0, w, h);
+
+    var barras = [
+      { label: 'Subio Umbral', val: resumen.SUBIO_UMBRAL || 0, color: '#ef4444' },
+      { label: 'Bajo Umbral', val: resumen.BAJO_UMBRAL || 0, color: '#22c55e' },
+      { label: 'Pruebas', val: resumen.PRUEBA_BUZZER || 0, color: '#f59e0b' },
+      { label: 'Silencio', val: resumen.SILENCIADO || 0, color: '#a855f7' }
+    ];
+    var maxVal = Math.max(1, Math.max.apply(null, barras.map(function(b) { return b.val; })));
+    var pad = { l: 24, r: 24, t: 28, b: 36 };
+    var slot = (w - pad.l - pad.r) / barras.length;
+    var barW = Math.min(54, slot * 0.55);
+    var plotH = h - pad.t - pad.b;
+
+    ctx.font = '11px sans-serif';
+    barras.forEach(function(b, i) {
+      var bh = (b.val / maxVal) * plotH;
+      var bx = pad.l + i * slot + (slot - barW) / 2;
+      var by = pad.t + plotH - bh;
+      ctx.fillStyle = b.color;
+      ctx.fillRect(bx, by, barW, bh);
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(b.val), bx + barW / 2, by - 6);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(b.label, bx + barW / 2, h - 14);
+    });
+    ctx.textAlign = 'left';
+  }
+
+  function habilitarTooltip(canvasId, tipId, getter, formateador) {
+    var canvas = document.getElementById(canvasId);
+    var tip = document.getElementById(tipId);
+    canvas.addEventListener('mousemove', function(e) {
+      var rect = canvas.getBoundingClientRect();
+      var mx = e.clientX - rect.left;
+      var my = e.clientY - rect.top;
+      var lista = getter();
+      var encontrado = null;
+      for (var i = 0; i < lista.length; i++) {
+        var p = lista[i];
+        var dist = Math.hypot(mx - p.x, my - p.y);
+        if (dist <= p.r) { encontrado = p; break; }
+      }
+      if (encontrado) {
+        tip.style.display = 'block';
+        tip.style.left = Math.min(rect.width - 170, encontrado.x + 10) + 'px';
+        tip.style.top = Math.max(8, encontrado.y - 28) + 'px';
+        tip.textContent = formateador(encontrado);
+      } else {
+        tip.style.display = 'none';
+      }
+    });
+    canvas.addEventListener('mouseleave', function() { tip.style.display = 'none'; });
+  }
+
+  habilitarTooltip('canvas-temp', 'tip-temp', function() { return puntosTemp; }, function(p) {
+    var extra = p.ev ? (' | ' + p.ev) : '';
+    return p.d.fecha_hora.slice(11) + ' -> ' + p.d.temperatura.toFixed(2) + ' °C' + extra;
+  });
+  habilitarTooltip('canvas-hum', 'tip-hum', function() { return puntosHum; }, function(p) {
+    return p.d.fecha_hora.slice(11) + ' -> ' + p.d.humedad.toFixed(2) + ' %';
+  });
+
+  async function actualizarTodo() {
+    try {
+      var filtro = document.getElementById('filtro-evento').value;
+      var respuestas = await Promise.all([
+        fetch('/api/estado'),
+        fetch('/api/lecturas?limite=40'),
+        fetch('/api/eventos?limite=50&tipo=' + encodeURIComponent(filtro))
+      ]);
+      var est = await respuestas[0].json();
+      var hist = await respuestas[1].json();
+      var evData = await respuestas[2].json();
+
+      document.getElementById('badge-modo').textContent = est.mock_mode
+        ? 'Modo Simulacion (MOCK)'
+        : 'Hardware Real (GrovePi+ D2/D3/D4)';
+
+      if (est.lectura) {
+        document.getElementById('val-temp').textContent = est.lectura.temperatura.toFixed(2) + ' °C';
+        document.getElementById('val-hum').textContent = est.lectura.humedad.toFixed(2) + ' %';
+      }
+
+      document.getElementById('val-umbral').textContent = est.umbral.toFixed(1) + ' °C';
+      document.getElementById('val-estado').textContent = 'Estado: ' + est.estado;
+      if (!umbralEditado) {
+        document.getElementById('slider-umbral').value = est.umbral;
+        document.getElementById('input-umbral').value = est.umbral;
+      }
+
+      var pillLed = document.getElementById('pill-led');
+      pillLed.textContent = est.led_encendido ? 'ENCENDIDO' : 'APAGADO';
+      pillLed.className = est.led_encendido ? 'pill pill-ok' : 'pill pill-off';
+
+      var stats = est.estadisticas || {};
+      if (stats.total > 0) {
+        document.getElementById('val-stats').textContent =
+          'Min ' + stats.temp_min + '° / Max ' + stats.temp_max + '° (' + stats.total + ')';
+      }
+
+      var pillBuz = document.getElementById('pill-buzzer');
+      var btnSil = document.getElementById('btn-silencio');
+      if (est.buzzer_silenciado) {
+        pillBuz.textContent = 'SILENCIADO';
+        pillBuz.className = 'pill pill-amber';
+        document.getElementById('val-silencio').textContent = 'Audio muteado';
+        btnSil.textContent = 'Activar Buzzer';
+      } else if (est.buzzer_activo) {
+        pillBuz.textContent = 'SONANDO';
+        pillBuz.className = 'pill pill-warn';
+        document.getElementById('val-silencio').textContent = 'Emitiendo tono en D2';
+        btnSil.textContent = 'Silenciar Buzzer';
+      } else {
+        pillBuz.textContent = 'LISTO';
+        pillBuz.className = 'pill pill-ok';
+        document.getElementById('val-silencio').textContent = 'Audio activo';
+        btnSil.textContent = 'Silenciar Buzzer';
+      }
+
+      dibujarGraficaTemp(hist.lecturas, evData.eventos, est.umbral);
+      dibujarGraficaHum(hist.lecturas);
+      dibujarGraficaEventos(est.resumen_eventos || {});
+
+      // Linea de tiempo
+      var tl = document.getElementById('lista-timeline');
+      if (!evData.eventos.length) {
+        tl.innerHTML = '<div class="label">No hay eventos registrados aun.</div>';
+      } else {
+        tl.innerHTML = evData.eventos.map(function(ev) {
+          var tempTxt = (ev.temperatura !== null && ev.temperatura !== undefined)
+            ? (ev.temperatura.toFixed(2) + ' °C')
+            : '--';
+          return '<div class="ev-item ev-' + ev.tipo_evento + '">' +
+            '<div><strong>' + iconoEvento(ev.tipo_evento) + ' ' + ev.tipo_evento + '</strong> — ' + ev.descripcion + '</div>' +
+            '<div class="label" style="margin:0; white-space:nowrap;">' + ev.fecha_hora + ' (' + tempTxt + ')</div>' +
+          '</div>';
+        }).join('');
+      }
+
+      // Tabla SQLite lecturas
+      document.getElementById('tbody-lecturas').innerHTML = hist.lecturas.map(function(r) {
+        return '<tr><td>' + r.id + '</td><td>' + r.fecha_hora + '</td><td>' + r.temperatura.toFixed(2) +
+          '</td><td>' + r.humedad.toFixed(2) + '</td><td>' + r.estado + '</td><td>' +
+          (r.led_encendido ? 'ON' : 'OFF') + '</td><td>' + (r.buzzer_activo ? 'ON' : 'OFF') + '</td></tr>';
+      }).join('');
+
+      // Tabla SQLite historial_eventos
+      document.getElementById('tbody-eventos').innerHTML = evData.eventos.map(function(ev) {
+        return '<tr><td>' + ev.id + '</td><td>' + ev.fecha_hora + '</td><td>' + ev.tipo_evento + '</td><td>' +
+          (ev.temperatura !== null ? ev.temperatura.toFixed(2) : '--') + '</td><td>' +
+          (ev.umbral !== null ? ev.umbral.toFixed(1) : '--') + '</td><td>' + ev.descripcion + '</td></tr>';
+      }).join('');
+    } catch (e) {
+      document.getElementById('badge-modo').textContent = 'Sin conexion con el servidor';
+    }
+  }
+
+  async function guardarUmbral() {
+    var val = parseFloat(document.getElementById('input-umbral').value);
+    var res = await fetch('/api/umbral', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ umbral: val })
+    });
+    var data = await res.json();
+    umbralEditado = false;
+    document.getElementById('msg-umbral').textContent = res.ok ? data.mensaje : ('Error: ' + data.error);
+    actualizarTodo();
+  }
+
+  async function probarBuzzer(tipo) {
+    var res = await fetch('/api/buzzer/probar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tipo: tipo })
+    });
+    var data = await res.json();
+    document.getElementById('msg-buzzer').textContent = res.ok ? data.mensaje : ('Aviso: ' + data.error);
+    actualizarTodo();
+  }
+
+  async function alternarSilencio() {
+    var res = await fetch('/api/buzzer/silenciar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    var data = await res.json();
+    document.getElementById('msg-buzzer').textContent = data.mensaje;
+    actualizarTodo();
+  }
+
+  actualizarTodo();
+  setInterval(actualizarTodo, 3000);
+</script>
 </body>
 </html>
